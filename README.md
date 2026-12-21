@@ -128,6 +128,13 @@ behavior and first exact-domain match are unchanged. Exclusions still apply.
 Malformed hostname pairs and rewrite cycles abort before rewrite cleanup.
 Cloudflare rejects hostname targets before changing its rules or lists.
 `BLOCK` keeps the original IP/domain syntax and does not accept CNAME pairs.
+An IPv4 or IPv6 hosts line can list several whitespace-separated domains, for
+example `192.0.2.1 first.example second.example`. A CNAME redirect still
+requires exactly one target and one source.
+
+NextDNS list updates retry HTTP 429 and 524 at most twice per operation
+(three attempts total), waiting one minute before each retry. An exhausted
+retry reports the error and stops the current batch.
 
 Do not publish hostname rows before the updated importer. With `PRUNE_REDIRECT=true`,
 an old importer would skip those rows and could remove working rewrites.

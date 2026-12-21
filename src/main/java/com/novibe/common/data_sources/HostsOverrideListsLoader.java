@@ -5,13 +5,14 @@ import com.novibe.common.base_structures.HostsLine;
 import com.novibe.common.util.DataParser;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.function.Predicate;
 
 @Service
 public class HostsOverrideListsLoader extends ListLoader<BypassRoute> {
 
     @Override
-    protected HostsLine parseLine(String line) {
+    protected List<HostsLine> parseLine(String line) {
         return DataParser.parseRedirectLine(line);
     }
 

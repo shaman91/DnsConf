@@ -15,33 +15,39 @@ import static java.util.Optional.ofNullable;
 @UtilityClass
 public class NextDnsRateLimitedApiProcessor {
 
+    private final int MAX_ATTEMPTS = 3;
+
     public <D, R extends NextDnsResponse<?>> void callApi(List<D> requestList, Function<D, R> request) {
-        int requestsUntilRateLimitHitCounter = 0;
+        callApi(requestList, request, NextDnsRateLimitedApiProcessor::runRateLimiterResetWaitTimer);
+    }
+
+    <D, R extends NextDnsResponse<?>> void callApi(List<D> requestList, Function<D, R> request, Runnable waitForRetry) {
         for (int i = 0; i < requestList.size(); i++) {
-            D requestDto = requestList.get(i);
-            try {
-                R response = request.apply(requestDto);
-                if (ofNullable(response).map(r -> r.getErrors()).isPresent()) {
-                    Log.fail("Failed request: " + response.getErrors());
-                } else {
-                    Log.progress("Current success progress: " + (i + 1) + "/" + requestList.size());
-                    requestsUntilRateLimitHitCounter++;
-                }
-            } catch (DnsHttpError e) {
-                if (e.getCode() == 524 || e.getCode() == 429) {
-                    Log.common("\nSending speed: %s requests per second"
-                            .formatted((double) requestsUntilRateLimitHitCounter / 60));
-                    Log.common("Code %s. Api rate limit has reached".formatted(e.getCode()));
-                    i--;
-                    runRateLimiterResetWaitTimer();
-                    requestsUntilRateLimitHitCounter = 0;
-                    Log.io("Continue...");
-                } else {
-                    throw e;
-                }
+            R response = callWithRetry(requestList.get(i), request, waitForRetry);
+            if (ofNullable(response).map(NextDnsResponse::getErrors).isPresent()) {
+                Log.fail("Failed request: " + response.getErrors());
+            } else {
+                Log.progress("Current success progress: " + (i + 1) + "/" + requestList.size());
             }
         }
         Log.common("\nCompleted");
+    }
+
+    private <D, R> R callWithRetry(D requestDto, Function<D, R> request, Runnable waitForRetry) {
+        int attempt = 1;
+        while (true) {
+            try {
+                return request.apply(requestDto);
+            } catch (DnsHttpError e) {
+                if (attempt == MAX_ATTEMPTS || (e.getCode() != 429 && e.getCode() != 524)) {
+                    throw e;
+                }
+                Log.common("NextDNS returned HTTP %s (attempt %s/%s); waiting before retry."
+                        .formatted(e.getCode(), attempt, MAX_ATTEMPTS));
+                waitForRetry.run();
+                attempt++;
+            }
+        }
     }
 
     private void runRateLimiterResetWaitTimer() {
@@ -50,7 +56,8 @@ public class NextDnsRateLimitedApiProcessor {
             try {
                 Thread.sleep(Duration.of(1, ChronoUnit.SECONDS));
             } catch (InterruptedException e) {
-                throw new RuntimeException(e);
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while waiting to retry NextDNS", e);
             }
             Log.progress("Waiting for reset: " + timer + " seconds");
         }
