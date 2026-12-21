@@ -10,8 +10,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class DataParserTest {
     @Test
     void parsesHostnameTargetWithoutResolvingOrRemovingTargetWww() {
-        var line = DataParser.parseRedirectLine(" WWW.Pool.Example.  www.OpenAI.com. # comment");
-        assertNotNull(line);
+        var lines = DataParser.parseRedirectLine(" WWW.Pool.Example.  www.OpenAI.com. # comment");
+        assertEquals(1, lines.size());
+        var line = lines.getFirst();
         assertEquals("www.pool.example", line.ip());
         assertEquals("openai.com", line.domain());
     }
@@ -19,8 +20,9 @@ class DataParserTest {
     @ParameterizedTest
     @ValueSource(strings = {"87.228.47.204", "2001:db8::1"})
     void keepsLiteralIpFormat(String ip) {
-        var line = DataParser.parseRedirectLine(ip + " www.example.com");
-        assertNotNull(line);
+        var lines = DataParser.parseRedirectLine(ip + " www.example.com");
+        assertEquals(1, lines.size());
+        var line = lines.getFirst();
         assertEquals(ip, line.ip());
         assertEquals("example.com", line.domain());
     }
@@ -36,8 +38,8 @@ class DataParserTest {
 
     @Test
     void blockParserStillDoesNotAcceptCnamePairs() {
-        assertNull(DataParser.parseHostsLine("pool.example openai.com"));
-        assertNull(DataParser.parseRedirectLine("# only a comment"));
-        assertTrue(DataParser.parseRedirectLine("openai.com").hasDomainOnly());
+        assertTrue(DataParser.parseHostsLine("pool.example openai.com").isEmpty());
+        assertTrue(DataParser.parseRedirectLine("# only a comment").isEmpty());
+        assertTrue(DataParser.parseRedirectLine("openai.com").getFirst().hasDomainOnly());
     }
 }

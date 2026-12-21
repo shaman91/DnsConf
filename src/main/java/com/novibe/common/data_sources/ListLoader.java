@@ -16,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.concurrent.StructuredTaskScope;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -32,7 +31,7 @@ public abstract class ListLoader<T> {
 
     protected abstract Predicate<HostsLine> filterRelatedLines();
 
-    protected HostsLine parseLine(String line) {
+    protected List<HostsLine> parseLine(String line) {
         return DataParser.parseHostsLine(line);
     }
 
@@ -60,8 +59,7 @@ public abstract class ListLoader<T> {
                 .filter(line -> !line.isBlank())
                 .filter(line -> !DataParser.isComment(line))
                 .map(line -> line.toLowerCase(Locale.ROOT))
-                .map(this::parseLine)
-                .filter(Objects::nonNull)
+                .flatMap(line -> parseLine(line).stream())
                 .filter(filterRelatedLines())
                 .distinct()
                 .map(this::toObject)
